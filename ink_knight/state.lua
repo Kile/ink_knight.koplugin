@@ -173,11 +173,14 @@ function State.read_game(data, two_players)
     if not my_color then
         return nil
     end
+    -- The engine that plays: "stockfish" for the 8 levels of the plugin's Stockfish (EnginePlayer.LEVELS), nil for the 4 of the small engine. Saved since 0.7.0 but not read back until 0.8.1, so a game against Stockfish came back against the small engine, at level 1 from level 5 up.
+    local engine = SavedState.one_of(data.engine, { "stockfish" }, nil)
     return {
         version = State.GAME_VERSION,
         moves = data.moves,
         my_color = my_color,
-        level = SavedState.one_of(data.level, { 1, 2, 3, 4 }, 1),
+        engine = engine,
+        level = SavedState.one_of(data.level, engine and { 1, 2, 3, 4, 5, 6, 7, 8 } or { 1, 2, 3, 4 }, 1),
         -- Only since 0.3.0: an older game had no choice, and the next one is random again.
         color_choice = SavedState.one_of(data.color_choice, { "random", "white", "black" }, "random"),
         initial_fen = initial_fen,

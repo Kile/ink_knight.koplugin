@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A game against Stockfish, continued later, comes back against Stockfish at its level. Before, it came back against the small engine, at level 1 from level 5 up. Found by Lauro de Lima (@laurolima) in #6.
 - On a Kindle, a live game or a running clock left without a touch for longer than KOReader's auto suspend time (15 minutes unless changed) no longer makes its auto suspend spin in a loop that could freeze the e-reader when it went to sleep. The loop is a bug in KOReader, already fixed for its next version.
 
 ## [0.8.0]

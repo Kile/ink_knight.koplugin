@@ -166,6 +166,19 @@ do
     UIManager:close(game.screen)
 end
 
+-- A game against Stockfish comes back against Stockfish at its level; where Stockfish does not run, against the small engine at the level closest to it, never at level 1.
+do
+    home.settings:saveSetting("offline_game", { version = 1, engine = "stockfish", level = 6, my_color = "w", color_choice = "white", moves = "e2e4 e7e5" })
+    local game = OfflineGame.open(home, { resume = true })
+    if require("ink_knight/ui/engine_analysis").available(home) then
+        check(game.engine_kind == "stockfish" and game.level == 6, string.format("a saved game against Stockfish should come back against it at level 6, not %s at %s", tostring(game.engine_kind), tostring(game.level)))
+    else
+        check(game.engine_kind == nil and game.level == 3, string.format("without Stockfish, a saved game at its level 6 should go on with the small engine at 3, not %s at %s", tostring(game.engine_kind), tostring(game.level)))
+    end
+    UIManager:close(game.screen)
+    home.settings:delSetting("offline_game")
+end
+
 -- Two people on the same device: whoever is to move plays, undo takes back one move, the board turns when asked, and
 -- the game is kept apart from the one against the engine.
 do

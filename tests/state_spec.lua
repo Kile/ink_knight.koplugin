@@ -53,6 +53,18 @@ test("a game against the engine comes back as it was saved, and goes on", functi
     assert(after, "the game should go on after it was read back")
 end)
 
+test("a game against Stockfish comes back against Stockfish at its level", function()
+    local game = State.read_game({ version = 1, engine = "stockfish", level = 7, my_color = "w", moves = "e2e4 e7e5" }, false)
+    eq(game.engine, "stockfish"); eq(game.level, 7)
+    game = State.read_game({ version = 1, engine = "stockfish", level = 9, my_color = "w", moves = "e2e4" }, false)
+    eq(game.engine, "stockfish"); eq(game.level, 1)
+    -- The small engine has 4 levels, and an engine this version does not know is the small engine.
+    game = State.read_game({ version = 1, level = 6, my_color = "w", moves = "e2e4" }, false)
+    eq(game.engine, nil); eq(game.level, 1)
+    game = State.read_game({ version = 1, engine = "lc0", level = 3, my_color = "b", moves = "" }, false)
+    eq(game.engine, nil); eq(game.level, 3)
+end)
+
 test("a game between two people keeps the side the board faces", function()
     local game = State.read_game({ version = 1, flipped = true, moves = "d2d4 d7d5" }, true)
     eq(game.flipped, true); eq(game.moves, "d2d4 d7d5")
