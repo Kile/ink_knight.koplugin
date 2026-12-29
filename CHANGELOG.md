@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- On a Kindle, a live game or a running clock left without a touch for longer than KOReader's auto suspend time (15 minutes unless changed) no longer makes its auto suspend spin in a loop that could freeze the e-reader when it went to sleep. The loop is a bug in KOReader, already fixed for its next version.
+
 ## [0.8.0]
 
 - Boards in color on color e-ink screens: Wood, Green and Blue, with colors made lighter and of a stronger hue than on Lichess, since color e-ink washes them out. On a color screen, Wood is the board of whoever never chose a style; a style you chose stays, gray or not. On a black and white screen they show in the list in gray, as they would only repeat Plain there. If color is turned off in KOReader, a colored board is drawn plain until it is turned on again.

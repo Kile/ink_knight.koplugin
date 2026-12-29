@@ -1,0 +1,164 @@
+# Pattern "auto_release". This file is copied unchanged into every plugin, as
+# .github/workflows/auto_release.yml: change the pattern first, then copy it again.
+#
+# Publishes the versions by itself. On every push to main it takes each version that has a section in
+# CHANGELOG.md ("## [1.2.3]") and is newer than the latest release, oldest first, and publishes it as
+# v<version>, built from the last commit that has that version in _meta.lua (the pushed commit, for the
+# current version): it runs tools/check.sh release there, builds the packages with tools/package.sh and
+# creates the tag and the release on that commit, with the section as the notes and every dist/*.zip with its
+# checksum. So a push that brings two versions publishes both. With nothing new it ends without publishing.
+# The step that runs the code of the repository (tools/check.sh and tools/package.sh, which may run
+# third-party data generators) gets no token, so it cannot write to the repository; only the two steps that
+# call gh do.
+name: Auto release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish the new versions
+    if: ${{ !github.event.repository.fork }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # creates the tags and the releases
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the plan reads the history of _meta.lua
+          persist-credentials: false
+      - name: Install LuaJIT, LuaFileSystem and zip
+        run: sudo apt-get update && sudo apt-get install -y luajit lua-filesystem zip
+      - name: Plan the releases
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          plan="$RUNNER_TEMP/auto_release"
+          mkdir -p "$plan"
+          : > "$plan/list"
+          : > "$plan/failed"
+          : > "$plan/ends"
+          order() { sort -t. -k1,1n -k2,2n -k3,3n; }
+          version_in() { sed -n 's/.*version *= *"\([^"]*\)".*/\1/p' | sed -n 1p; }
+
+          versions="$(sed -n 's/^## \[\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)\].*/\1/p' CHANGELOG.md | order | uniq)"
+          if [ -z "$versions" ]; then
+            echo "::notice::CHANGELOG.md has no version: nothing to publish."
+            exit 0
+          fi
+          gh api "repos/$GH_REPO/releases?per_page=100" --paginate --jq '.[] | (.draft | tostring) + " " + .tag_name' > "$plan/releases"
+          gh api "repos/$GH_REPO/git/matching-refs/tags/v" --paginate --jq '.[] | .ref + " " + .object.type + " " + .object.sha' > "$plan/tags"
+          latest="$(sed -n 's/^false v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' "$plan/releases" | order | tail -n 1)"
+
+          # The last commit of each version: the one before _meta.lua moved to another version, or the pushed commit.
+          previous=""
+          for commit in $(git rev-list --first-parent --reverse HEAD -- _meta.lua); do
+            version="$({ git show "$commit:_meta.lua" 2> /dev/null || true; } | version_in)"
+            if [ -n "$previous" ] && [ "$version" != "$previous" ]; then
+              echo "$previous $(git rev-parse "$commit^")" >> "$plan/ends"
+            fi
+            previous="$version"
+          done
+          if [ -n "$previous" ]; then
+            echo "$previous $(git rev-parse HEAD)" >> "$plan/ends"
+          fi
+
+          for version in $versions; do
+            tag="v$version"
+            if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$version" "$latest" | order | tail -n 1)" = "$latest" ]; then
+              continue
+            fi
+            if grep -qxF "true $tag" "$plan/releases"; then
+              echo "::warning::A draft release for $tag exists, so it was not published. Publish the draft by hand, or delete it and run this job again."
+              continue
+            fi
+            commit="$(awk -v version="$version" '$1 == version { commit = $2 } END { print commit }' "$plan/ends")"
+            if [ -z "$commit" ]; then
+              echo "::notice::CHANGELOG.md has a section for $version, but no commit has that version in _meta.lua: $tag was not published."
+              continue
+            fi
+            awk -v heading="## [$version]" 'index($0, heading) == 1 { found = 1; next } /^## \[/ { found = 0 } found' CHANGELOG.md > "$plan/$tag.md"
+            if ! grep -q '[^[:space:]]' "$plan/$tag.md"; then
+              echo "::notice::The section for $version in CHANGELOG.md is empty: $tag was not published."
+              continue
+            fi
+            ref="$(awk -v ref="refs/tags/$tag" '$1 == ref { print $2 " " $3 }' "$plan/tags")"
+            if [ -n "$ref" ]; then
+              tagged="${ref#* }"
+              if [ "${ref%% *}" = tag ]; then
+                tagged="$(gh api "repos/$GH_REPO/git/tags/$tagged" --jq .object.sha)"
+              fi
+              if [ "$tagged" != "$commit" ]; then
+                echo "::error::Tag $tag exists without a release and is not on the commit of that version ($commit). Publish its release by hand, or delete the tag and run this job again."
+                echo "$tag" >> "$plan/failed"
+                continue
+              fi
+            fi
+            echo "$version $commit" >> "$plan/list"
+          done
+          if [ -s "$plan/list" ]; then
+            echo "::notice::To publish: $(sed 's/^\([^ ]*\) \(.......\).*/v\1 from \2/' "$plan/list" | tr '\n' ' ')"
+            echo "pending=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No version newer than the latest release: nothing to publish."
+          fi
+      - name: Check and build each version
+        if: steps.plan.outputs.pending == 'yes'
+        run: |
+          plan="$RUNNER_TEMP/auto_release"
+          while read -r version commit <&3; do
+            tag="v$version"
+            source="$plan/source/$tag"
+            echo "::group::$tag from $commit"
+            mkdir -p "$plan/source" "$plan/packages"
+            git worktree add --detach "$source" "$commit"
+            built=no
+            if (cd "$source" && sh tools/check.sh release && sh tools/package.sh); then
+              built=yes
+              set -- "$source"/dist/*.zip
+              if [ ! -f "$1" ]; then
+                echo "::error::$tag: tools/package.sh built no zip in dist/"
+                built=no
+              fi
+              for zip in "$@"; do
+                if [ "$built" = yes ] && [ ! -f "$zip.sha256" ]; then
+                  echo "::error::$tag: $(basename "$zip") has no .sha256"
+                  built=no
+                fi
+              done
+            else
+              echo "::error::$tag: the checks or the package failed on $commit"
+            fi
+            echo "::endgroup::"
+            if [ "$built" = yes ]; then
+              mkdir "$plan/packages/$tag"
+              cp "$source"/dist/*.zip "$source"/dist/*.sha256 "$plan/packages/$tag/"
+            else
+              echo "$tag" >> "$plan/failed"
+            fi
+          done 3< "$plan/list"
+      - name: Publish the releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          plan="$RUNNER_TEMP/auto_release"
+          while read -r version commit <&3; do
+            tag="v$version"
+            if [ -d "$plan/packages/$tag" ]; then
+              gh release create "$tag" --target "$commit" --title "$tag" --notes-file "$plan/$tag.md" "$plan/packages/$tag"/*
+            fi
+          done 3< "$plan/list"
+          if [ -s "$plan/failed" ]; then
+            echo "::error::Not published: $(tr '\n' ' ' < "$plan/failed")"
+            exit 1
+          fi

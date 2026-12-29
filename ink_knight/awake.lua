@@ -13,6 +13,18 @@ local lfs = require("libs/libkoreader-lfs")
 
 -- Below the shortest idle time of a Kindle, the same as KOReader's AutoSuspend.
 local T1_RESET_SECONDS = 4 * 60
+-- The task of the timer is shared by every plugin with this pattern, and the first one to hold the device starts it. A copy from a plugin not updated yet may have started one without the reports of input, so a copy of a newer version that joins takes the timer over. Raise it when the task changes.
+local TASK_VERSION = 2
+
+-- How often the timer runs: as often as KOReader's AutoSuspend resets t1, and more often than half the auto suspend time the reader chose, which can be as short as a minute, so the idle time it counts never reaches that time between two reports.
+local function interval()
+    local settings = rawget(_G, "G_reader_settings")
+    local timeout = settings and settings:readSetting("auto_suspend_timeout_seconds")
+    if type(timeout) == "number" and timeout > 0 then
+        return math.max(15, math.min(T1_RESET_SECONDS, math.floor(timeout / 2)))
+    end
+    return T1_RESET_SECONDS
+end
 
 local Awake = { on = false, held = {} }
 
@@ -27,11 +39,27 @@ local function holders()
     return PluginShare.awake_holders
 end
 
--- Skipped when KOReader's AutoSuspend also skips it: the keepalive plugin owns powerd, a reset while charging
--- causes problems, and it fails with the sleep screen up.
+-- KOReader's AutoSuspend counts idle time from the last input even while pause_auto_suspend holds it back. On a
+-- Kindle, once that time passes its own timeout before it suspends, versions before the fix of 2026-12-18
+-- (koreader/koreader#16194) run its t1 task again with no delay, in a tight loop that floods powerd and can hang
+-- the next suspend. Reporting an input, as KOReader's HTTP inspector does, keeps that time short while the device
+-- is held awake, and once more on letting go: while paused, its suspend check was put off by a whole timeout at a
+-- time, and the input brings it back to the timeout counted from now, before the t1 task can reach the loop.
+local function report_input()
+    if Device:isKindle() and not Device.screen_saver_mode and UIManager.event_hook then
+        UIManager.event_hook:execute("InputEvent")
+    end
+end
+
+-- The reset is skipped when KOReader's AutoSuspend also skips it: the keepalive plugin owns powerd, a reset
+-- while charging causes problems, and it fails with the sleep screen up.
 local function reset_idle_timer()
+    if Device.screen_saver_mode then
+        return
+    end
+    report_input()
     local powerd = Device.powerd
-    if PluginShare.keepalive or Device.screen_saver_mode or not powerd.resetT1Timeout then
+    if PluginShare.keepalive or not powerd.resetT1Timeout then
         return
     end
     if powerd:isCharging() and not powerd:isCharged() then
@@ -47,9 +75,11 @@ local function start_timer()
     local task
     task = function()
         reset_idle_timer()
-        UIManager:scheduleIn(T1_RESET_SECONDS, task)
+        UIManager:scheduleIn(interval(), task)
     end
     PluginShare.awake_task = task
+    PluginShare.awake_task_version = TASK_VERSION
+    PluginShare.awake_versioned_task = task
     task()
 end
 
@@ -58,6 +88,14 @@ local function stop_timer()
         UIManager:unschedule(PluginShare.awake_task)
         PluginShare.awake_task = nil
     end
+end
+
+-- The version of the task running now: 1 for one started by a copy from before versions, which sets no version, or whose version belongs to a task that ended.
+local function running_version()
+    if PluginShare.awake_task and PluginShare.awake_versioned_task == PluginShare.awake_task then
+        return PluginShare.awake_task_version or 1
+    end
+    return 1
 end
 
 -- Earlier versions of this module turned preventScreenSaver on, with a marker while it was on: in the settings
@@ -116,6 +154,9 @@ function Awake.set(on, holder)
             PluginShare.awake_previous_pause = PluginShare.pause_auto_suspend
             PluginShare.pause_auto_suspend = true
             start_timer()
+        elseif running_version() < TASK_VERSION then
+            stop_timer()
+            start_timer()
         end
     else
         list[Awake.id] = nil
@@ -123,6 +164,7 @@ function Awake.set(on, holder)
             stop_timer()
             PluginShare.pause_auto_suspend = PluginShare.awake_previous_pause
             PluginShare.awake_previous_pause = nil
+            report_input()
         end
     end
 end

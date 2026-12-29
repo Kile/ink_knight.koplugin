@@ -308,7 +308,7 @@ ink_knight.koplugin/
   tests/, tools/, docs/   development
 ```
 
-`awake.lua`, `download.lua`, `download_worker.lua`, `download_main.lua`, `http_server.lua`, `https_main.lua`, `https_request.lua`, `lan.lua`, `portrait.lua`, `refresh.lua`, `saved_state.lua`, `screensaver.lua`, `sleep.lua`, `tls.lua`, `tools/check_texts.lua`, `tools/package_lib.sh`, the `run_*.sh`, `check_all_sizes.sh`, `fuzz.lua` and the `check_*.lua` of `tools/koreader` that come from a pattern, and the two workflows are shared by the Beater Studios plugins and copied unchanged: each starts with a `Pattern` comment, and a change goes to all plugins at once. What is only Ink Knight's in `tools/koreader` is `check_layout.lua`, `fuzz_ui.lua`, the cases (`rotation_cases.lua` and `sleep_cases.lua`) and the checks of its own screens.
+`awake.lua`, `download.lua`, `download_worker.lua`, `download_main.lua`, `http_server.lua`, `https_main.lua`, `https_request.lua`, `lan.lua`, `portrait.lua`, `refresh.lua`, `saved_state.lua`, `screensaver.lua`, `sleep.lua`, `tls.lua`, `tools/check_texts.lua`, `tools/package_lib.sh`, the `run_*.sh`, `check_all_sizes.sh`, `fuzz.lua` and the `check_*.lua` of `tools/koreader` that come from a pattern, and the three workflows are shared by the Beater Studios plugins and copied unchanged: each starts with a `Pattern` comment, and a change goes to all plugins at once. What is only Ink Knight's in `tools/koreader` is `check_layout.lua`, `fuzz_ui.lua`, the cases (`rotation_cases.lua` and `sleep_cases.lua`) and the checks of its own screens.
 
 ## Tools
 
@@ -343,6 +343,7 @@ ink_knight.koplugin/
 
 ## How to publish a version
 
-1. Update `version` in `_meta.lua` and create the version's section in `CHANGELOG.md`.
-2. Run `sh tools/check.sh`, the checks in the emulator above, and try it on a device.
-3. Publish the release on GitHub, creating the `v<version>` tag with it. The `release.yml` workflow checks that the tag matches `_meta.lua`, runs `tools/check.sh release`, builds the package and attaches every zip in `dist/` with its checksum. The CI runs `tools/check.sh` on every push.
+1. Run `sh tools/check.sh`, the checks in the emulator above, and try it on a device.
+2. Give the version to `_meta.lua` and to the section in `CHANGELOG.md`, turning `## [Unreleased]` into `## [<version>]`.
+3. Commit and push to `main`. The `auto_release.yml` workflow publishes every version of the changelog newer than the last release, from the last commit that has it in `_meta.lua`: it runs `tools/check.sh release` and `tools/package.sh` on that commit, creates the `v<version>` tag there and the release with the section of the changelog as its text and every zip in `dist/` with its checksum. While the changes stay under `[Unreleased]`, nothing is published. The CI runs `tools/check.sh` on every push.
+4. A release published by hand on GitHub still runs `release.yml`, which checks that the tag matches `_meta.lua` and attaches the zips; it is only needed to fix something.
