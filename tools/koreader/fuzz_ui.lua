@@ -101,7 +101,7 @@ local function game_step(f, game)
     f:touch()
 end
 
-for _, language in ipairs({ "en", "pt", "es" }) do
+for _, language in ipairs({ "en", "pt", "es", "zh" }) do
     fuzz:run{
         label = "first page " .. language,
         setup = function(f) return fresh_home(f, language) end,
@@ -188,8 +188,8 @@ fuzz:run{
 fuzz:run{
     label = "practice",
     setup = function(f)
-        local languages = { "en", "pt", "es" }
-        local home = fresh_home(f, languages[f.random(1, 3)])
+        local languages = { "en", "pt", "es", "zh" }
+        local home = fresh_home(f, languages[f.random(1, #languages)])
         local sections = require("ink_knight/data/practice")
         local section = sections[f.random(1, #sections)]
         local study = section.studies[f.random(1, #section.studies)]

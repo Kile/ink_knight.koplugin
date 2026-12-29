@@ -226,7 +226,7 @@ local function connect(home)
 end
 
 -- Every screen in every language.
-for _, language in ipairs({ "en", "pt", "es" }) do
+for _, language in ipairs({ "en", "pt", "es", "zh" }) do
     close_all()
     SavedState.remove_file(settings_path)
     local home = new_home(language)

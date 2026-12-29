@@ -112,7 +112,7 @@ check(row and row.items[1].primary and row.items[1].text == string.format(s.chal
 check(row and not row.items[2].primary and row.items[2].text == string.format(s.sent_challenges, 1), "sent second, bordered")
 
 -- Every label fits in half a line in the three languages, even with two digits.
-for _, language in ipairs({ "pt", "en", "es" }) do
+for _, language in ipairs({ "pt", "en", "es", "zh" }) do
     local strings = I18n[language]
     local width = math.floor((home.hub.width - 2 * home.hub:px(16) - home.hub:px(8)) / 2) - 2 * home.hub:px(10)
     for _, label in ipairs({ string.format(strings.challenges, 12), string.format(strings.sent_challenges, 12) }) do
