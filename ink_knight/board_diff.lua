@@ -11,6 +11,14 @@ local function bar_text(info)
     return table.concat({ tostring(info.name), tostring(info.clock), tostring(info.active), tostring(info.tag), tostring(info.tag_solid), tostring(info.detail), note, tostring(info.piece), tostring(info.icon) }, "|")
 end
 
+-- A plate in the zen mode: only its clock and what asks for attention.
+local function zen_text(info)
+    if not info then
+        return ""
+    end
+    return table.concat({ tostring(info.clock), tostring(info.active), info.note and tostring(info.note.text) or "", tostring(info.note and info.note.solid) }, "|")
+end
+
 local function buttons_text(buttons)
     local parts = {}
     for index, button in ipairs(buttons or {}) do
@@ -51,7 +59,8 @@ local function overlay_text(state)
 end
 
 -- material: what each side has more than the other (Material.difference), where the screen shows it. Each plate has the one of its side, black on top unless the board is turned; the band of a review has both.
-function BoardDiff.snapshot(state, material)
+-- zen: the interface is hidden, so what it says does not count; buttons, when given, are the ones that show in place of the state's.
+function BoardDiff.snapshot(state, material, zen, buttons)
     local top_side = state.flipped and "w" or "b"
     local top_material = state.band and (Material.text(material, "w") .. "/" .. Material.text(material, "b")) or Material.text(material, top_side)
     local bottom_material = state.band and "" or Material.text(material, top_side == "w" and "b" or "w")
@@ -63,21 +72,22 @@ function BoardDiff.snapshot(state, material)
         squares = squares,
         flipped = state.flipped == true,
         has_position = state.position ~= nil,
-        top = bar_text(state.top) .. "|" .. top_material .. "|" .. tostring(state.banner) .. "|" .. tostring(state.banner_title) .. "|" .. tostring(state.banner_more) .. "|" .. (state.band and table.concat({ tostring(state.band.white), tostring(state.band.black), tostring(state.band.result), tostring(state.band.live) }, "|") or ""),
+        interface = not zen,
+        top = zen and zen_text(state.top) or bar_text(state.top) .. "|" .. top_material .. "|" .. tostring(state.banner) .. "|" .. tostring(state.banner_title) .. "|" .. tostring(state.banner_more) .. "|" .. (state.band and table.concat({ tostring(state.band.white), tostring(state.band.black), tostring(state.band.result), tostring(state.band.live) }, "|") or ""),
         palette = state.palette and tostring(state.palette.selected) or "",
         header = state.header and (tostring(state.header.title) .. "|" .. tostring(state.header.subtitle)) or "",
         eval = state.eval and (string.format("%.3f", state.eval.white or 0) .. "|" .. tostring(state.eval.text)) or "",
         overlay = overlay_text(state),
-        bottom = bar_text(state.bottom) .. "|" .. bottom_material,
+        bottom = zen and zen_text(state.bottom) or bar_text(state.bottom) .. "|" .. bottom_material,
         status = tostring(state.status) .. "|" .. (state.progress and (tostring(state.progress.done) .. "/" .. tostring(state.progress.total)) or "")
             .. "|" .. (state.panel and table.concat({ tostring(state.panel.move), tostring(state.panel.tag), tostring(state.panel.detail), tostring(state.panel.evaluation), tostring(state.panel.title), tostring(state.panel.source), clocks_text(state.panel.clocks) }, "|") or ""),
-        buttons = buttons_text(state.buttons),
+        buttons = buttons_text(buttons or state.buttons),
         -- A card over the board changes much of it at once.
         card = state.card and table.concat({ tostring(state.card.title), tostring(state.card.text), tostring(state.card.detail), buttons_text(state.card.buttons) }, "|") or "",
     }
 end
 
--- Returns squares, the list that changed, plus top, bottom, status and buttons. whole means everything moved.
+-- Returns squares, the list that changed, plus top, bottom, status, buttons and interface (shown or hidden by the zen mode, which leaves the board as it is). whole means everything moved.
 function BoardDiff.changes(old, new)
     if not old or old.flipped ~= new.flipped or old.has_position ~= new.has_position or old.card ~= new.card then
         return { whole = true, squares = {} }
@@ -98,6 +108,7 @@ function BoardDiff.changes(old, new)
         bottom = old.bottom ~= new.bottom,
         status = old.status ~= new.status,
         buttons = old.buttons ~= new.buttons,
+        interface = old.interface ~= new.interface,
     }
 end
 

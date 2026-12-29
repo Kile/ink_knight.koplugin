@@ -10,6 +10,7 @@ local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
 local ffi = require("ffi")
 local logger = require("logger")
+local socket = require("socket")
 
 local BoardDiff = require("ink_knight/board_diff")
 local Material = require("ink_knight/material")
@@ -27,6 +28,8 @@ local Screen = Device.screen
 
 -- A full flash now and then clears what e-ink leaves behind, and it is rare because each move touches little.
 local FULL_REFRESH_EVERY = 40
+-- In the zen mode the buttons appear where nothing was, maybe under a finger that taps again, and some act at once (a draw offered, a move taken back): for this long they answer nothing.
+local NEW_BUTTONS_SECONDS = 1
 -- Past this many separate squares, one update of the board is quicker than many small ones.
 local MAX_SEPARATE_SQUARES = 24
 local BOLD = "noto/NotoSans-Bold.ttf"
@@ -105,6 +108,8 @@ local BoardScreen = InputContainer:extend{
     -- The board of a game being played, where the last move shows only when the reader chose it (mark_last_move, set for every board by Home:apply_board_look, as the style and the coordinates are).
     in_game = false,
     mark_last_move = false,
+    -- The zen mode, also set for every board by Home:apply_board_look: a game shows only the board and the clocks (zen_on).
+    zen = false,
     -- The layout of a review: the players in a black band on top (state.band), a bar of the evaluation beside the board (state.eval), and the panel of the move below it in place of the plates.
     band = false,
     -- A line over the text of the banner, for where it comes from (state.banner_title), and the button a tap on the banner presses, such as reading it whole.
@@ -646,6 +651,9 @@ end
 function BoardScreen:paint_bar(bb, rect, info, piece)
     if not info then
         return
+    elseif self:zen_on() then
+        self:paint_zen_bar(bb, rect, info)
+        return
     end
     Draw.pill(bb, rect.x, rect.y, rect.w, rect.h, self.scale, false)
     local radius, text_x, clock_w = self:plate_parts(rect)
@@ -693,6 +701,25 @@ function BoardScreen:paint_bar(bb, rect, info, piece)
         MoveText.paint(self, bb, info.detail, REGULAR, 13, text_x, rect.y + self:px(28), text_w, self:px(18), "left", Style.DARK)
     else
         self:paint_text(bb, info.name, BOLD, 18, text_x, rect.y, text_w, rect.h, "left")
+    end
+end
+
+-- A plate in the zen mode: the clock where it is on the plate, and what asks for attention in a pill on the left, on the ground.
+function BoardScreen:paint_zen_bar(bb, rect, info)
+    local _, _, clock_w = self:plate_parts(rect)
+    local x, y, h = rect.x + self:px(8), rect.y + self:px(7), rect.h - self:px(14)
+    local right = rect.x + rect.w - self:px(8)
+    if info.clock and info.clock ~= "" then
+        right = right - clock_w
+        Draw.pill(bb, right, y, clock_w, h, self.scale, info.active)
+        self:paint_text(bb, info.clock, BOLD, 22, right, y, clock_w, h, "center", info.active and WHITE or BLACK)
+        right = right - self:px(10)
+    end
+    if info.note then
+        local pad = self:px(18)
+        local w = math.min(right - x, MoveText.drawn_width(info.note.text, BOLD, 15 * self.scale) + 2 * pad + self:px(2))
+        Draw.pill(bb, x, y, w, h, self.scale, info.note.solid)
+        MoveText.paint(self, bb, info.note.text, BOLD, 15, x + pad, y, w - 2 * pad, h, "left", info.note.solid and WHITE or BLACK)
     end
 end
 
@@ -852,9 +879,38 @@ function BoardScreen:paint_coordinates(bb)
     end
 end
 
--- Whether the last move shows: always where a game is read (a review, a study, a broadcast), and in a game being played when the reader chose it.
+-- Whether the last move shows: always where a game is read (a review, a study, a broadcast), and in a game being played when the reader chose it, or in the zen mode, whose plates do not say it. With the interface shown too, so the board does not change when it comes and goes.
 function BoardScreen:marks_last_move()
-    return self.read_marks == true or self.state.reading == true or (self.in_game and self.mark_last_move)
+    return self.read_marks == true or self.state.reading == true or (self.in_game and (self.mark_last_move or self.zen))
+end
+
+-- Whether the interface is hidden now: in the zen mode, while a game is played. A tap outside the board shows it (interface_shown) until another one or the reader's next move. state.interface keeps it, for a game that ended or did not load yet; so do a card and a board that could not be drawn, whose way back is in the buttons.
+function BoardScreen:zen_on()
+    local state = self.state
+    return self.in_game and self.zen and not self.interface_shown and not self.broken and not state.interface and not state.card and state.position ~= nil
+end
+
+-- Called by the modes at each move of the reader, before the board is drawn again.
+function BoardScreen:hide_interface()
+    self.interface_shown = false
+end
+
+-- The buttons on the screen: in the zen mode only those of a question (a draw offered, a move to confirm), whose answers are pills.
+function BoardScreen:shown_buttons()
+    local buttons = self.state.buttons or {}
+    if self:zen_on() then
+        for _, button in ipairs(buttons) do
+            if button.pill then
+                return buttons
+            end
+        end
+        return {}
+    end
+    return buttons
+end
+
+function BoardScreen:snapshot()
+    return BoardDiff.snapshot(self.state, self:shown_material(), self:zen_on(), self:shown_buttons())
 end
 
 function BoardScreen:paint_board(bb)
@@ -947,7 +1003,7 @@ local BUTTON_ICONS = {
 -- The buttons share the width. A bar that asks a question (confirm the move, a draw offered) has its answers as words in
 -- pills, button.pill, the one that acts solid (button.primary); its other buttons then keep the width of an icon.
 function BoardScreen:button_rects()
-    local buttons = self.state.buttons or {}
+    local buttons = self:shown_buttons()
     local count = #buttons
     local rects = {}
     if count == 0 then
@@ -1494,7 +1550,14 @@ function BoardScreen:paintTo(bb, x, y)
     bb:paintRect(0, 0, self.width, self.height, Style.PAPER)
     -- The game comes from Lichess or from a save. If it cannot be drawn, a short message takes its place, and the
     -- buttons below, with the way back, still work.
+    local was_broken = self.broken == true
+    self.broken = false
     local ok, err = pcall(self.paint_game, self, bb)
+    self.broken = not ok
+    -- In the zen mode a board that fails brings the buttons, and one that draws again takes them away, neither known when the regions to send were chosen.
+    if self.in_game and self.zen and self.broken ~= was_broken then
+        Sleep.schedule(self, 0, function() self:refresh("full") end)
+    end
     if not ok then
         logger.warn("Ink Knight: could not draw the board", err)
         local bottom = self.buttons_rect.y
@@ -1502,11 +1565,14 @@ function BoardScreen:paintTo(bb, x, y)
         self:paint_text(bb, self.broken_text or "", REGULAR, 18, self:px(10), 0, self.width - self:px(20), bottom, "center")
     end
     self:paint_buttons(bb)
-    StatusStrip.paint(bb, self.width, self.height)
+    if not self:zen_on() then
+        StatusStrip.paint(bb, self.width, self.height)
+    end
 end
 
+-- Where the time and the battery are, for the update of each minute; nil while the zen mode hides them.
 function BoardScreen:strip_region()
-    return StatusStrip.region(self.width, self.height)
+    return not self:zen_on() and StatusStrip.region(self.width, self.height) or nil
 end
 
 -- Asleep, it waits for the device to wake up, and then the whole board is drawn again.
@@ -1522,8 +1588,11 @@ end
 -- Sends to the screen only what changed: each square on its own, so a move does not redraw what lies between.
 -- The clock changes every second when it is short, so it stays out of the count, with "fast" on its bars.
 function BoardScreen:refresh(what)
-    local shown = BoardDiff.snapshot(self.state, self:shown_material())
+    local shown = self:snapshot()
     local changes = BoardDiff.changes(self.shown, shown)
+    if self.in_game and self.zen and self.shown and self.shown.buttons == "" and shown.buttons ~= "" then
+        self.buttons_since = BoardScreen.now()
+    end
     self.shown = shown
     if what == "clock" then
         self:dirty_rect("fast", self.top_bar)
@@ -1558,7 +1627,12 @@ function BoardScreen:refresh(what)
         -- Without a line of text, the status shows only in the card of a work under way, over the bottom plate.
         self:dirty_rect("ui", self.status_rect.h > 0 and self.status_rect or self.bottom_bar)
     end
-    if changes.buttons then self:dirty_rect("ui", self.buttons_rect) end
+    if changes.interface then
+        -- From the buttons down, the time and the battery too. The board stays as it is.
+        self:dirty("ui", 0, self.buttons_rect.y, self.width, self.height - self.buttons_rect.y)
+    elseif changes.buttons then
+        self:dirty_rect("ui", self.buttons_rect)
+    end
 end
 
 -- Replaces everything shown. What is left out disappears, such as the marks of a square no longer selected.
@@ -1567,11 +1641,16 @@ function BoardScreen:show(state, what)
     self:refresh(what)
 end
 
+-- Replaced by the checks.
+BoardScreen.now = socket.gettime
+
 function BoardScreen:onTap(_, ges)
     local x, y = ges.pos.x, ges.pos.y
     for _, rect in ipairs(self:button_rects()) do
         if x >= rect.x and x < rect.x + rect.w and y >= rect.y and y < rect.y + rect.h then
-            if self.on_button and not rect.disabled then
+            local age = self.buttons_since and BoardScreen.now() - self.buttons_since
+            local just_shown = age and age >= 0 and age < NEW_BUTTONS_SECONDS
+            if self.on_button and not rect.disabled and not just_shown then
                 self.on_button(rect.id)
             end
             return true
@@ -1608,8 +1687,17 @@ function BoardScreen:onTap(_, ges)
         return true
     end
     local square = self:square_at(x, y)
-    if square and self.on_square then
-        self.on_square(square)
+    if square then
+        if self.on_square then
+            self.on_square(square)
+        end
+    elseif self.in_game and self.zen and not self.state.interface then
+        -- Not on the frame of the board: a tap meant for a square at the edge can fall there.
+        local frame = self.frame_rect
+        if x < frame.x or x >= frame.x + frame.w or y < frame.y or y >= frame.y + frame.h then
+            self.interface_shown = not self.interface_shown
+            self:refresh()
+        end
     end
     return true
 end
@@ -1635,7 +1723,7 @@ end
 -- The whole screen once when it opens, with a flash, since it comes over a page. Only after that does it send
 -- what changed.
 function BoardScreen:onShow()
-    self.shown = BoardDiff.snapshot(self.state, self:shown_material())
+    self.shown = self:snapshot()
     local mode = self.refresh_count:mode("cells")
     Sleep.dirty(self, function() return mode, self.dimen end)
     return true

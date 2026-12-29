@@ -158,8 +158,8 @@ end
 
 function Home:on_minute()
     local top = UIManager:getTopmostVisibleWidget()
-    if top and top.strip_region then
-        local region = top:strip_region()
+    local region = top and top.strip_region and top:strip_region()
+    if region then
         UIManager:setDirty(top, function() return "fast", region end)
     end
     self:schedule_minute()
@@ -1508,6 +1508,7 @@ function Home:apply_board_look()
     BoardScreen.piece_set = self:option("piece_set")
     BoardScreen.coordinates = self:option("board_coordinates")
     BoardScreen.mark_last_move = self:option("mark_last_move")
+    BoardScreen.zen = self:option("zen_mode")
 end
 
 -- A row that opens a choice among names, with the current one marked, and reloads page after the pick.
@@ -1588,6 +1589,15 @@ function Home:board_look_rows(page)
             self:save_setting("mark_last_move", not BoardScreen.mark_last_move)
             self:apply_board_look()
             page:reload()
+        end },
+        { kind = "toggle", text = s.zen_mode, on = BoardScreen.zen, on_text = s.yes, off_text = s.no, callback = function()
+            self:save_setting("zen_mode", not BoardScreen.zen)
+            self:apply_board_look()
+            page:reload()
+            -- The way back to the buttons is a tap nothing on the board tells of, so it is said here.
+            if BoardScreen.zen then
+                self:info(s.zen_mode_on, 6)
+            end
         end },
         { kind = "toggle", text = s.auto_queen, on = self:option("auto_queen"), on_text = s.yes, off_text = s.no, callback = function()
             self:save_setting("auto_queen", not self:option("auto_queen"))

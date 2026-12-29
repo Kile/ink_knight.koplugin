@@ -128,6 +128,7 @@ function CorrespondenceScreen:on_square(square)
 end
 
 function CorrespondenceScreen:play(move)
+    self.screen:hide_interface()
     local kept, sending = self.app:keep_correspondence_move(self.id, move)
     -- Online, the move goes out at once and the reader is told when it is sent.
     if kept and not sending then

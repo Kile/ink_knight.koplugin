@@ -29,6 +29,8 @@ State.OPTIONS = {
     board_coordinates = { { true, false }, false },
     -- The last move marked on the board of a game being played, as it always is where a game is read. Lichess has it on by default (highlight), so it is not brought from the preferences of the site: the board of a game starts clean here.
     mark_last_move = { { true, false }, false },
+    -- Only the board and the clocks while a game is played, with the rest a tap away.
+    zen_mode = { { true, false }, false },
     -- The last three are in color, only for a color screen (State.board_style).
     board_style = { { "plain", "newspaper", "crosshatch", "dotted", "contrast", "wood", "green", "blue" }, "plain" },
     piece_set = { { "classic", "cburnett", "merida", "chessnut", "mpchess", "kiwen-suwi", "shapes" }, "classic" },

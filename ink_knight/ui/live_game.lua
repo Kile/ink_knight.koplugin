@@ -416,6 +416,7 @@ function LiveGame:render(what)
         status = self:status_text(),
         buttons = self:buttons(),
         card = self.card_open and self:card() or nil,
+        interface = not game.loaded or not game:is_supported() or not game:is_active(),
     }, what)
 end
 
@@ -434,10 +435,8 @@ function LiveGame:tick_clock()
     if self.is_closed then
         return
     end
-    local now = os.time()
-    local me = self.game.my_color or "w"
-    self.screen.state.top = self:player_info(me == "w" and "b" or "w", now)
-    self.screen.state.bottom = self:player_info(me, now)
+    -- The whole plates, not only their clocks: they also say the last move, the turn and what is asked.
+    self.screen.state.top, self.screen.state.bottom = self:plates(os.time())
     self.screen:refresh("clock")
     self:schedule_clock()
 end
@@ -471,6 +470,7 @@ end
 
 function LiveGame:prepare_move(move)
     self.selected, self.targets = nil, nil
+    self.screen:hide_interface()
     self.optimistic = Chess.play(self.game.position, move)
     self.optimistic_move = move
     if self.app:option("confirm_moves") then

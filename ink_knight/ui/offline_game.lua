@@ -389,6 +389,8 @@ function OfflineGame:show_state(buttons, what)
         status = status,
         progress = progress,
         buttons = buttons,
+        -- A paused clock too: the board takes no moves then, and only the interface says why and has the way to go on.
+        interface = self:is_over() or self.clock_paused == true,
     }, what)
 end
 
@@ -632,6 +634,9 @@ end
 
 function OfflineGame:apply(move)
     self.review_game = nil
+    if self.two_players or self.position.turn == self.my_color then
+        self.screen:hide_interface()
+    end
     if self.clock then
         local now = socket.gettime()
         if self.clock.active then
