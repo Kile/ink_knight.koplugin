@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.10.0]
 
 - Zen mode in games, a new option of the board, off by default: only the board, with the last move marked, and the clocks. A tap outside the board shows the rest, and another one, or your next move, hides it, without redrawing the board. A draw or a takeback offered, a move to confirm, a lost connection and check still show, and the end of the game brings everything back. In games on Lichess, correspondence and offline games. Asked for by @dejalavidavolar in #1.
 - In a live game with a clock, the plates keep the last move, whose turn it is and a draw or takeback offered. They were lost at each update of the clock, up to 10 seconds after they showed.
