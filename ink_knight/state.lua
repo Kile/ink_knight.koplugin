@@ -173,7 +173,7 @@ function State.read_game(data, two_players)
     if not my_color then
         return nil
     end
-    -- The engine that plays: "stockfish" for the 8 levels of the plugin's Stockfish (EnginePlayer.LEVELS), nil for the 4 of the small engine. Saved since 0.7.0 but not read back until 0.8.1, so a game against Stockfish came back against the small engine, at level 1 from level 5 up.
+    -- The engine that plays: "stockfish" for the 8 levels of the plugin's Stockfish (EnginePlayer.LEVELS), nil for the 4 of the small engine. Saved since 0.7.0 but not read back until 0.9.0, so a game against Stockfish came back against the small engine, at level 1 from level 5 up.
     local engine = SavedState.one_of(data.engine, { "stockfish" }, nil)
     return {
         version = State.GAME_VERSION,
