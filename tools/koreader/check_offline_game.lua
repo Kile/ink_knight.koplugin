@@ -393,6 +393,54 @@ do
 end
 
 
+-- The last move on the board of a game: nothing marks it until the reader chooses it; then the square the piece left gets its corners and the one it reached its frame, under the piece, which stays whole even in a set as large as the square. An option changed on the page shows in the next board.
+do
+    local Blitbuffer = require("ffi/blitbuffer")
+    local Screen = require("device").screen
+    local w, h = Screen:getWidth(), Screen:getHeight()
+    home.settings:saveSetting("piece_set", "cburnett")
+    home.settings:saveSetting("board_style", "plain")
+    local function draw(on)
+        home.settings:saveSetting("mark_last_move", on)
+        home:apply_board_look()
+        home.settings:saveSetting("two_player_game", { version = 1, flipped = false, moves = "e2e4 e7e5 g1f3 b8c6 f1c4 d8f6" })
+        local game = OfflineGame.open(home, { two_players = true, resume = true })
+        local bb = Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8)
+        game.screen:paintTo(bb, 0, 0)
+        return bb, game.screen
+    end
+    check(home:option("mark_last_move") == false, "the last move should not be marked in games by default")
+    local clean, screen = draw(false)
+    local marked = draw(true)
+    -- How many pixels of a square differ, and how many of its black ones, those of the piece, the mark took away.
+    local function compare(name)
+        local x, y = screen:square_position(Chess.square_from_name(name))
+        local different, lost = 0, 0
+        for dy = 0, screen.square - 1 do
+            for dx = 0, screen.square - 1 do
+                local before, after = clean:getPixel(x + dx, y + dy).a, marked:getPixel(x + dx, y + dy).a
+                if before ~= after then different = different + 1 end
+                if before == 0 and after ~= 0 then lost = lost + 1 end
+            end
+        end
+        return different, lost
+    end
+    check((compare("d8")) > 0, "the square the queen left should have its corners")
+    local different, lost = compare("f6")
+    check(different > 0, "the square the queen reached should have its frame")
+    check(lost == 0, "the frame should go under the queen, which lost " .. lost .. " pixels")
+    check((compare("e4")) == 0 and (compare("f7")) == 0, "no other square should change")
+    clean:free()
+    marked:free()
+    while UIManager:getTopmostVisibleWidget() ~= home do
+        UIManager:close(UIManager:getTopmostVisibleWidget())
+    end
+    for _, key in ipairs({ "piece_set", "board_style", "mark_last_move", "two_player_game" }) do
+        home.settings:delSetting(key)
+    end
+    home:apply_board_look()
+end
+
 -- Promoting: the piece is asked, or with "always promote to a queen" a queen goes at once.
 do
     local fen = "8/P7/8/8/8/8/k6K/8 w - - 0 1"

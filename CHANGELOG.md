@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Mark the last move in games, a new option of the board, off by default: the square the piece left gets its corners and the one it reached a frame, as in the review, in games on Lichess, correspondence and offline games. Asked for by @laurolima in #5.
+- The frame of the last move goes under the piece. With the piece sets as large as the square, such as Cburnett and Merida, it cut the edges of the larger pieces, in the review, commented chapters and broadcasts. Also from @laurolima in #5.
+
 ## [0.9.0]
 
 - Chinese, in traditional characters as used in Taiwan, for every text of the plugin, Learn chess and the names of the practice lessons, by Masaki (@masaki12214) in #7. Any Chinese setting of KOReader uses it. The texts of the practice chapters stay in English.

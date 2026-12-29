@@ -15,6 +15,7 @@ function CorrespondenceScreen.open(app, id)
     self.screen = BoardScreen:new{
         state = {},
         material = true,
+        in_game = true,
         -- What happens is said in the plates, so the board takes the room of the line of text.
         status_line = false,
         on_square = function(square) self:on_square(square) end,

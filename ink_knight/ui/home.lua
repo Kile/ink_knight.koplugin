@@ -1507,6 +1507,7 @@ function Home:apply_board_look()
     end
     BoardScreen.piece_set = self:option("piece_set")
     BoardScreen.coordinates = self:option("board_coordinates")
+    BoardScreen.mark_last_move = self:option("mark_last_move")
 end
 
 -- A row that opens a choice among names, with the current one marked, and reloads page after the pick.
@@ -1580,6 +1581,11 @@ function Home:board_look_rows(page)
         self:look_choice_row(page, s.piece_style, s.piece_styles, BoardScreen.piece_set_names(), "piece_set", BoardScreen.piece_set, BoardScreen.paint_piece_sample),
         { kind = "toggle", text = s.show_coordinates, on = BoardScreen.coordinates, on_text = s.yes, off_text = s.no, callback = function()
             self:save_setting("board_coordinates", not BoardScreen.coordinates)
+            self:apply_board_look()
+            page:reload()
+        end },
+        { kind = "toggle", text = s.mark_last_move, on = BoardScreen.mark_last_move, on_text = s.yes, off_text = s.no, callback = function()
+            self:save_setting("mark_last_move", not BoardScreen.mark_last_move)
             self:apply_board_look()
             page:reload()
         end },

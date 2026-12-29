@@ -157,6 +157,25 @@ function Correspondence.is_my_turn(game)
     return position ~= nil and position.turn == game.color
 end
 
+-- The last move of a game, from the position after it, the only one Lichess sends here: its two squares. A piece stands where its move ended, so a square without one of the side that moved is a castling written as the king taking its rook, whose king went to the c or g file.
+local function last_move(position, uci)
+    local move = Chess.parse_uci(position, uci)
+    if not move then
+        return nil
+    end
+    local mover_is_white = position.turn == "b"
+    local piece = position.board[move.to]
+    if piece and (piece == piece:upper()) == mover_is_white then
+        return move
+    end
+    local rank = math.floor((move.from - 1) / 8) * 8
+    local king = rank + (move.to > move.from and 7 or 3)
+    if position.board[king] == (mover_is_white and "K" or "k") then
+        return { from = move.from, to = king }
+    end
+    return move
+end
+
 -- The position on the board: the one Lichess sent, with the move waiting played on it.
 function Correspondence.position(game)
     local position = Chess.parse_fen(game.fen)
@@ -164,7 +183,7 @@ function Correspondence.position(game)
         local after, move = Chess.apply_uci(position, game.pending.uci)
         return after, move
     end
-    local last = game.last_move and position and Chess.parse_uci(position, game.last_move) or nil
+    local last = game.last_move and position and last_move(position, game.last_move) or nil
     return position, last
 end
 

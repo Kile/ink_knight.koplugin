@@ -66,6 +66,22 @@ test("a move waits only on the reader's turn and must be legal", function()
     eq(Correspondence.play(illegal, move(AFTER_E4, "e7e4")), false)
 end)
 
+test("the last move ends where the king went, however Lichess writes a castling", function()
+    local function squares(fen, uci)
+        local _, last = Correspondence.position({ fen = fen, last_move = uci })
+        return Chess.square_name(last.from) .. Chess.square_name(last.to)
+    end
+    local white_short = "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 5 4"
+    eq(squares(white_short, "e1g1"), "e1g1")
+    eq(squares(white_short, "e1h1"), "e1g1")
+    eq(squares("2kr1bnr/pppq1ppp/2npb3/4p3/4P3/2NPBN2/PPPQ1PPP/R3KB1R w KQ - 6 7", "e8a8"), "e8c8")
+    -- Chess960: a king already on the g file stays there while its rook goes over it.
+    eq(squares("4k3/8/8/8/8/8/8/5RK1 b - - 1 1", "g1h1"), "g1g1")
+    -- Other moves are as they come, a promotion too.
+    eq(squares("4k3/8/8/8/8/8/8/4K2R b K - 1 1", "g1h1"), "g1h1")
+    eq(squares("Q3k3/8/8/8/8/8/8/4K3 b - - 0 1", "a7a8q"), "a7a8")
+end)
+
 test("a move goes out only if the game is still where it was made", function()
     local kept = { Correspondence.from_playing(entry(), 1000) }
     Correspondence.play(kept[1], move(AFTER_E4, "e7e5"))

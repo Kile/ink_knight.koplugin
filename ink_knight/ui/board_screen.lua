@@ -100,8 +100,11 @@ local BoardScreen = InputContainer:extend{
     -- The line of text under the plates; a mode that says everything in its plates turns it off for a larger board.
     status_line = true,
     -- A board being read (a review, a study): the last move shows, with corners where it came from and a frame where
-    -- it went. In a game nothing marks it. state.reading does the same for one state.
+    -- it went. state.reading does the same for one state.
     read_marks = false,
+    -- The board of a game being played, where the last move shows only when the reader chose it (mark_last_move, set for every board by Home:apply_board_look, as the style and the coordinates are).
+    in_game = false,
+    mark_last_move = false,
     -- The layout of a review: the players in a black band on top (state.band), a bar of the evaluation beside the board (state.eval), and the panel of the move below it in place of the plates.
     band = false,
     -- A line over the text of the banner, for where it comes from (state.banner_title), and the button a tap on the banner presses, such as reading it whole.
@@ -849,9 +852,9 @@ function BoardScreen:paint_coordinates(bb)
     end
 end
 
--- Whether the board is being read (a review, a study, a broadcast) rather than played: only then the last move shows.
-function BoardScreen:reading()
-    return self.read_marks == true or self.state.reading == true
+-- Whether the last move shows: always where a game is read (a review, a study, a broadcast), and in a game being played when the reader chose it.
+function BoardScreen:marks_last_move()
+    return self.read_marks == true or self.state.reading == true or (self.in_game and self.mark_last_move)
 end
 
 function BoardScreen:paint_board(bb)
@@ -871,6 +874,12 @@ function BoardScreen:paint_board(bb)
             paint_square(bb, style, x, y, self.square, self.square, dark)
         end
     end
+    -- The last move goes under the pieces, which some sets draw as large as the square: a frame over them cut the points of a queen. Those on its two squares get the white edge, to stand out from it.
+    local marked = state.last_move and self:marks_last_move() and state.last_move or nil
+    if marked then
+        self:paint_corners(bb, marked.from)
+        self:paint_frame_mark(bb, marked.to)
+    end
     -- The piece picked stands on a white disc in a black square.
     if state.selected then
         local x, y = self:square_position(state.selected)
@@ -885,7 +894,7 @@ function BoardScreen:paint_board(bb)
                 local px = x + math.floor((self.square - art.w) / 2) - art.x
                 local py = y + math.floor((self.square - art.h) / 2) - art.y
                 local offset_x, offset_y = px + art.x, py + art.y
-                if style.halo then
+                if style.halo or (marked and (square == marked.from or square == marked.to)) then
                     local halo = self:halo(art)
                     local radius = self:halo_radius()
                     bb:colorblitFrom(halo, offset_x - radius, offset_y - radius, 0, 0, halo:getWidth(), halo:getHeight(), WHITE)
@@ -896,10 +905,6 @@ function BoardScreen:paint_board(bb)
     end
     if self.coordinates then
         self:paint_coordinates(bb)
-    end
-    if state.last_move and self:reading() then
-        self:paint_corners(bb, state.last_move.from)
-        self:paint_frame_mark(bb, state.last_move.to)
     end
     if state.highlighted_rank then
         local _, y = self:square_position((state.highlighted_rank - 1) * 8 + 1)
